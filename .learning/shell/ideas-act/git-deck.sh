@@ -208,8 +208,8 @@ Libs ()
 				echo '
 					case "$(echo "${'"$NAME_EMBEDDED"':-'"$BOOL_DEFAULT"'}" | tr -- '"'"'[:lower:]'"'"' '"'"'[:upper:]'"'"')" 
 					in 
-						(Y|YES|T|TRUE|O|ON|OK) local __'"$NAME_EMBEDDED"'__=true ;; 
-						(N|NO|F|FALSE|X|OFF|NOT) local __'"$NAME_EMBEDDED"'__=false ;; 
+						(Y|YES|T|TRUE|O|ON|OK)    __'"$NAME_EMBEDDED"'__=true ;; 
+						(N|NO|F|FALSE|X|OFF|NOT)  __'"$NAME_EMBEDDED"'__=false ;; 
 						(*) 1>&2 echo Err: unknown kwargs '"$NAME_EMBEDDED"': "'"'"'${'"$NAME_EMBEDDED"'}'"'"'": only support true/false. ; return 13 ;; 
 					esac && 
 					: ' && 
@@ -703,10 +703,10 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 				(*) 1>&2 echo shallow_take: Error: unsupported sub command "'${1}'". ; return 117 ;;
 			esac && 
 			
-			1>&2 echo :: clone_play: executing '`'git "${__sub_cmd__}" --progress --depth 1 "$@"'`' && 
+			1>&2 echo :: clone_play: executing '`'git ${GIT_FLAGS:-} "${__sub_cmd__}" --progress --depth 1 "$@"'`' && 
 			eval "$(_cmnd_tools _retry_asking init_codes)" && : 其尝适询 && 
 			while ! ( 
-				git "${__sub_cmd__}" --progress --depth 1 "$@" 2>&1 && 
+				git ${GIT_FLAGS:-} "${__sub_cmd__}" --progress --depth 1 "$@" 2>&1 && 
 				case "${__sub_cmd__}" in (fetch) sync_play simple_cleaning now && : ;; esac && 
 				: ) ;
 			do 
@@ -790,10 +790,10 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 		(
 			AUTO_UNSHALLOW_DEEPEN="${AUTO_UNSHALLOW_DEEPEN:-65536}" && 
 			{
-				1>&2 echo unshallowing:: git fetch --deepen "$AUTO_UNSHALLOW_DEEPEN" "$@" && 
+				1>&2 echo unshallowing:: git ${GIT_FLAGS:-} fetch --deepen "$AUTO_UNSHALLOW_DEEPEN" "$@" && 
 				while repo_chk shallow . ;
 				do 
-					git fetch --deepen "$AUTO_UNSHALLOW_DEEPEN" "$@" && 
+					git ${GIT_FLAGS:-} fetch --deepen "$AUTO_UNSHALLOW_DEEPEN" "$@" && 
 					sync_play simple_cleaning now && 
 					:; 
 				done && 
@@ -802,11 +802,11 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 			{
 				if repo_chk shallow . ;
 				then 
-					1>&2 echo unshallowing:: git fetch --unshallow "$@" && 
+					1>&2 echo unshallowing:: git ${GIT_FLAGS:-} fetch --unshallow "$@" && 
 					while 
 					! ( 
 						sync_play simple_cleaning now && 
-						git fetch --unshallow "$@" && 
+						git ${GIT_FLAGS:-} fetch --unshallow "$@" && 
 						: ) ;
 					do 1>&2 echo tried: "$((++try_unshallow))" for unshallow && :; done && 
 					:; 
@@ -896,7 +896,7 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 		(
 			_bare_up () 
 			(
-				while ! ( git remote update "$@" && : ) ;
+				while ! ( git ${GIT_FLAGS:-} remote update "$@" && : ) ;
 				do 1>&2 echo tried: "$((++try_update))" for remote update && :; done && 
 				for _rmt in "$@" ;
 				do IS_BARE=y sync_play pull_full "$_rmt" . && :; done && 
@@ -1225,6 +1225,9 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 			echo '... (TODO) ...' && 
 			echo && 
 			: ) && 
+		#: git-deck sp all-sync [<superdir-gitdir> ...]
+		#. git-deck sp all-sync pure.yph-src
+		#. git-deck sp all-sync *
 		alias all-sync=all_sync && all_sync () 
 		(
 			_param_tools params_roll "${@:-.}" | _all_sync && 
@@ -1255,7 +1258,7 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 						1>&2 awk -v rmt="'${rmt}'" -v show=existed: -- '{ print show,rmt,$0 }' && 
 						: ) ;
 						then echo "${rmt}" ;
-						else { 1>&2 echo unfound: "'${rmt}'" '<undefined>' ; return 59 ; } ;
+						else { 1>&2 echo not found: "'${rmt}'" '<undefined>' ; return 59 ; } ;
 					fi && 
 					:; 
 				done && 
@@ -1281,7 +1284,7 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 				for rmt in "$@" ;
 				do 
 					: 各支所執 && 
-					while ! git ls-remote -- "${rmt}" 'refs/heads/*' ;
+					while ! git ${GIT_FLAGS:-} ls-remote -- "${rmt}" 'refs/heads/*' ;
 					do 1>&2 echo fail: "$((++_retried_ls_remote))" retried ls remote "'${rmt}'" ; 
 					done | 
 						awk -- '
@@ -1345,6 +1348,7 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 					esac && 
 					
 					_esc_codes () 
+					#: 止退提示
 					(
 						echo '
 							{ 
@@ -1354,6 +1358,7 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 							}' && 
 						: ) && 
 					_cnt_codes () 
+					#: 繼進提示
 					(
 						echo '
 							{ 
@@ -1380,7 +1385,74 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 							cat - && 
 						: ) && 
 					
+					check_ancestor () 
+					#. 👇 git merge-base --is-ancestor "${hash_remote}" "${hash_local}"
+					#. 💨 check_ancestor remote "${ref_path}" "${hash_local}" "${_rmt}" "${hash_remote}"
+					#. 👇 git merge-base --is-ancestor "${hash_local}" "${hash_remote}"
+					#. 💨 check_ancestor local "${ref_path}" "${hash_local}" "${_rmt}" "${hash_remote}"
+					(
+						case "$(echo "${1}" | tr -- '[:upper:]' '[:lower:]')" 
+						in 
+							(remote) local  __sub_mark__=remote  && shift ;; 
+							(local)  local  __sub_mark__=local   && shift ;; 
+							(*) 1>&2 echo necessity: check: :check_ancestor: Unknown sub cmd "'$1'" '(only support remote|local).' ; return 16 ;;
+						esac && 
+						
+						local ref_path="${1}" && shift 1 && 
+						local hash_local="${1}" && shift 1 && 
+						local remote_name="${1}" && shift 1 && 
+						local hash_remote="${1}" && shift 1 && 
+						
+						_subcheck_ancestor () 
+						(
+							{ GIT_DIR_ABS="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)" || exit 11 ; } && 
+							1>&2 echo necessity: check: :check_ancestor: :_subway: git-dir-abs using: "'${GIT_DIR_ABS}'" && 
+							#. _2base %2F "$(pwd)" | perl -MURI::Escape -lne 'print uri_unescape($_)' #==> _2base / "$(pwd)"
+							#. _2base / "$(pwd)" | perl -MURI::Escape -lne 'print uri_escape($_)'    #==> _2base %2F "$(pwd)"
+							_2base () ( sp="${1:-%2F}" && shift && for x in "$@" ; do echo "$(basename "$(dirname "${x}")")${sp}$(basename "${x}")" ; done ) && 
+							{ TMP_REPO="$(mktemp -d -p "${GIT_DIR_ABS}/../.." ".tmp_subcheck_ancestor%0A$(_2base %2F "${GIT_DIR_ABS}")%0A-XXXXXX")" || exit 10 ; } && 
+							1>&2 echo necessity: check: :check_ancestor: :_subway: tmp-repo using: "'${TMP_REPO}'" && 
+							{ trap 'rm -rf "${TMP_REPO}"' EXIT ; } && 
+							: && 
+							{ git init --bare -q "${TMP_REPO}" || exit 19 ; } && 
+							#:: 下邊 Git 解析 alternates 的相对路径是相对于 ${TMP_REPO}/objects（不是仓库根），所以要多一個 .. 。
+							{ echo "../../$(_2base / "${GIT_DIR_ABS}")/objects" > "${TMP_REPO}/objects/info/alternates" || exit 17 ; } && 
+							{
+								git ${GIT_FLAGS:-} -C "${TMP_REPO}" fetch --filter=tree:0 --no-tags -q "$(git remote get-url "${remote_name}")" "${ref_path}" || 
+								git ${GIT_FLAGS:-} -C "${TMP_REPO}" fetch --filter=blob:none --no-tags -q "$(git remote get-url "${remote_name}")" "${ref_path}" && 
+								:; 
+							} && 
+							1>&2 echo necessity: check: :check_ancestor: :_subway: pre chking by '`git -C '"'${TMP_REPO}'"' cat-file -e '"'${hash_local}^{commit}'"'`' && 
+							git -C "${TMP_REPO}" cat-file -e "${hash_local}^{commit}" && 
+							1>&2 echo necessity: check: :check_ancestor: :_subway: pre chking by '`git -C '"'${TMP_REPO}'"' cat-file -e '"'${hash_remote}^{commit}'"'`' && 
+							git -C "${TMP_REPO}" cat-file -e "${hash_remote}^{commit}" && 
+							case "$__sub_mark__" 
+							in 
+								(remote)  git -C "${TMP_REPO}" merge-base --is-ancestor "${hash_remote}" "${hash_local}" && : ;;
+								(local)   git -C "${TMP_REPO}" merge-base --is-ancestor "${hash_local}" "${hash_remote}" && : ;;
+								(*) 1>&2 echo :subcheck_ancestor: '**CANNOT_COME_HERE**' necessity: check: Unknown sub cmd "'$__sub_mark__'" '(only support remote|local).' ; exit 666 ;;
+							esac && 
+							: ) && 
+						
+						1>&2 echo necessity: check: :check_ancestor: pre chking by '`git -C . cat-file -e '"'${hash_remote}^{commit}'"'`' && 
+						if git -C . cat-file -e "${hash_remote}^{commit}" ;
+						then 
+							case "$__sub_mark__" 
+							in 
+								(remote)  git -C . merge-base --is-ancestor "${hash_remote}" "${hash_local}" && : ;;
+								(local)   git -C . merge-base --is-ancestor "${hash_local}" "${hash_remote}" && : ;;
+								(*) 1>&2 echo :check_ancestor: '**CANNOT_COME_HERE**' necessity: check: Unknown sub cmd "'$__sub_mark__'" '(only support remote|local).' ; exit 666 ;;
+							esac && 
+							:; 
+						else 
+							_subcheck_ancestor && 
+							:; 
+						fi && 
+						: ) && 
+					
+					#: has "$@"
 					eval "$(_chkhas_codes CHECK_REMOTE_EXISTS)" && 
+					
 					for rmt in "$@" ;
 					do 
 						CHECK_REMOTE_EXISTS=x corresp_local "${rmt}" | while read -r -- _rmt ref_path hash_remote hash_local ;
@@ -1393,20 +1465,22 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 							: 去者 遠不空 須此为先或空而遠为后者 可过 否則留作业之 && 
 							case "$__sub_mark__" 
 							in 
-								(pull)
+								(pull) 
 									{ 1>&2 test -n "${hash_remote}" || eval "$(_cnt_codes $? ERR_BLAK.RMT_HASH)" ; } && 
 									{ 1>&2 test "${hash_remote}" != '_' || eval "$(_cnt_codes $? ODD_NONE.RMT_HASH)" ; } && 
 									{ 1>&2 test -n "${hash_local}" || eval "$(_esc_codes $? @@@ERR_BLAK.LCO_HASH)" ; } && 
 									{ 1>&2 test "${hash_local}" != '_' || eval "$(_esc_codes $? @@@ODD_NONE.LCO_HASH)" ; } && 
-									{ 1>&2 git merge-base --is-ancestor "${hash_remote}" "${hash_local}" || eval "$(_esc_codes $? @@@ODD_LATE.LCO_HASH)" ; } && 
+									#; { 1>&2 git merge-base --is-ancestor "${hash_remote}" "${hash_local}" || eval "$(_esc_codes $? @@@ODD_LATE.LCO_HASH)" ; } && 
+									{ 1>&2 check_ancestor remote "${ref_path}" "${hash_local}" "${_rmt}" "${hash_remote}" || eval "$(_esc_codes $? @@@ODD_LATE.LCO_HASH)" ; } && 
 									{ 1>&2 false || eval "$(_cnt_codes $? ODD_FFRES.LCO_HASH)" ; } && 
 									: ;; 
-								(push)
+								(push) 
 									{ 1>&2 test -n "${hash_local}" || eval "$(_cnt_codes $? ERR_BLAK.LCO_HASH)" ; } && 
 									{ 1>&2 test "${hash_local}" != '_' || eval "$(_cnt_codes $? ODD_NONE.LCO_HASH)" ; } && 
 									{ 1>&2 test -n "${hash_remote}" || eval "$(_esc_codes $? @@@ERR_BLAK.RMT_HASH)" ; } && 
 									{ 1>&2 test "${hash_remote}" != '_' || eval "$(_esc_codes $? @@@ODD_NONE.RMT_HASH)" ; } && 
-									{ 1>&2 git merge-base --is-ancestor "${hash_local}" "${hash_remote}" || eval "$(_esc_codes $? @@@ODD_LATE.RMT_HASH)" ; } && 
+									#; { 1>&2 git merge-base --is-ancestor "${hash_local}" "${hash_remote}" || eval "$(_esc_codes $? @@@ODD_LATE.RMT_HASH)" ; } && 
+									{ 1>&2 check_ancestor local "${ref_path}" "${hash_local}" "${_rmt}" "${hash_remote}" || eval "$(_esc_codes $? @@@ODD_LATE.RMT_HASH)" ; } && 
 									{ 1>&2 false || eval "$(_cnt_codes $? ODD_FFRES.RMT_HASH)" ; } && 
 									: ;; 
 							esac && 
@@ -1458,8 +1532,8 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 			while 
 			! { 
 			if ! "${IS_BARE}" && : 其令选行 ;
-				then git push "$@" --branches -- "${_git_remote}" ;
-				else git push "$@" -- "${_git_remote}" 'refs/heads/*:refs/heads/*' ;
+				then git ${GIT_FLAGS:-} push "$@" --branches -- "${_git_remote}" ;
+				else git ${GIT_FLAGS:-} push "$@" -- "${_git_remote}" 'refs/heads/*:refs/heads/*' ;
 			fi || 
 				remote necessity verific "${_git_remote}" push && 
 			:; } ;
@@ -1467,8 +1541,8 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 				: 此下 乃复试探 有询 && 
 				: 曰回显 && 
 				1>&2 echo tried: "$((++try_push))" for '`'"$(if ! "${IS_BARE}" && : 其显选出 ;
-					then echo "git push $* --branches -- ${_git_remote}" ;
-					else echo "git push $* -- ${_git_remote} 'refs/heads/*:refs/heads/*'" ;
+					then echo git ${GIT_FLAGS:-} "push $* --branches -- ${_git_remote}" ;
+					else echo git ${GIT_FLAGS:-} "push $* -- ${_git_remote} 'refs/heads/*:refs/heads/*'" ;
 				fi)"'`' in "'$(_cmnd_tools _curr_dir .)'" && 
 				: 尝适询 && 
 				eval "$(FD_TTY=9 _cmnd_tools _retry_asking body_codes)" && 
@@ -1499,10 +1573,10 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 			while 
 			! { 
 			if ! "${IS_BARE}" && : 其令选行 ;
-				then git fetch "$@" -- "${_git_remote}" 'refs/heads/*:refs/heads/*' '^'"${_symbref_head}" ;
+				then git ${GIT_FLAGS:-} fetch "$@" -- "${_git_remote}" 'refs/heads/*:refs/heads/*' '^'"${_symbref_head}" ;
 				else SKIP_BARE_TRYLOOP=y $(
 					subs kwargs choose_bool SKIP_BARE_UPWEAR no '_cmnd_tools _run_identity' 'bare_play updator' && 
-					: ) git fetch "$@" -- "${_git_remote}" 'refs/heads/*:refs/heads/*' ;
+					: ) git ${GIT_FLAGS:-} fetch "$@" -- "${_git_remote}" 'refs/heads/*:refs/heads/*' ;
 			fi || 
 				remote necessity verific "${_git_remote}" pull && 
 			:; } ;
@@ -1510,8 +1584,8 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 				: 此下 乃复试探 有询 && 
 				: 曰回显 && 
 				1>&2 echo tried: "$((++try_pull))" for '`'"$(if ! "${IS_BARE}" && : 其显选出 ;
-					then echo "git fetch $* -- ${_git_remote} 'refs/heads/*:refs/heads/*' '^${_symbref_head}'" ;
-					else echo "git fetch $* -- ${_git_remote} 'refs/heads/*:refs/heads/*'" ;
+					then echo git ${GIT_FLAGS:-} "fetch $* -- ${_git_remote} 'refs/heads/*:refs/heads/*' '^${_symbref_head}'" ;
+					else echo git ${GIT_FLAGS:-} "fetch $* -- ${_git_remote} 'refs/heads/*:refs/heads/*'" ;
 				fi)"'`' in "'$(_cmnd_tools _curr_dir .)'" && 
 				: 尝适询 && 
 				eval "$(FD_TTY=9 _cmnd_tools _retry_asking body_codes)" && 
@@ -1521,6 +1595,9 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 			: ) 9</dev/tty && 
 		
 		#: git-deck sp all-push [<git-dir> ...]
+		#. git-deck sp all-push pure.yph-src/pure.lexicals.git
+		#. SKIP_BASEUP=y git-deck sp all-push pure.yph-src/pure.lexicals.git
+		#. GIT_FLAGS='-c http.proxy=http://127.0.0.1:7897' SKIP_BASEUP=y git-deck sp all-push pure.yph-src/pure.lexicals.git
 		alias all-push=all_push && all_push () 
 		(
 			echo :: pushing to remotes in: "${@:-.}" :: && 
@@ -1618,13 +1695,13 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 					echo base_up: update from remote for "'${gitdir}'" && 
 					while 
 					! if ! "${__IS_BARE__}" ;
-						then git pull ;
-						else bare_play updator git remote update ;
+						then git ${GIT_FLAGS:-} pull ;
+						else bare_play updator git ${GIT_FLAGS:-} remote update ;
 					fi ;
 					do 
 						echo base_up: tried: "$((++try_pull_base_upgrade))" for '`'"$(if ! "${__IS_BARE__}" ;
-							then echo "git pull" ;
-							else echo "git remote update" ;
+							then echo "git ${GIT_FLAGS:-} pull" ;
+							else echo "git ${GIT_FLAGS:-} remote update" ;
 						fi)"'`' in "'${gitdir}'" && 
 						:; 
 					done && 
@@ -1657,11 +1734,11 @@ alias gd=git_decks git-deck=git_decks git-decks=git_decks && git_decks ()
 			local branch_name="${1}" && shift && 
 			local remote_name="${1}" && shift && 
 			
-			git fetch "${remote_name}" "${branch_name}" && 
+			git ${GIT_FLAGS:-} fetch "${remote_name}" "${branch_name}" && 
 			git log --oneline --reverse "${remote_name}/${branch_name}".."${branch_name}" | while read -r -- hash msg
 			do 
 				echo : pushing "'$hash'" to "${remote_name}" :: "$msg" && 
-				{ git push "${remote_name}" "$hash":"refs/heads/${branch_name}" || break ; } && 
+				{ git ${GIT_FLAGS:-} push "${remote_name}" "$hash":"refs/heads/${branch_name}" || break ; } && 
 				:; 
 			done && 
 			: ) && 
