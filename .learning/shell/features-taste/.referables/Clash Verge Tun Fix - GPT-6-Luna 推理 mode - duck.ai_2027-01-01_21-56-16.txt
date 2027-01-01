@@ -1,0 +1,765 @@
+此对话由 Duck.ai (https://duck.ai) 使用 OpenAI 的 GPT-6 Luna 模型生成。人工智能聊天可能会显示不准确或令人反感的信息（详情请参阅https://duckduckgo.com/duckai/privacy-terms）。
+
+====================
+
+第 1 则用户提示（共 20 则） - 2026/12/27 21:44:44:
+在 clash verge 開了 tun 模式依然不能讓 git bash 裏的 git 用上代理，會是何原因？
+
+GPT-6 Luna:
+<!-- **Troubleshooting network issues**
+
+I need to find an answer in Traditional Chinese, as it seems relevant to the user's situation. It looks like I should perform a web search regarding a product in real-world scenarios to get current information. Maybe searching for "Clash Verge TUN git bash proxy" could yield useful results.
+
+I want to explain the common causes that might be affecting the connection—like how TUN captures network traffic but Git might be using a proxy environment or Windows proxy settings. Also, it's possible that Git Bash is using Windows Git along with proxy variables. I'll investigate the TUN mode routing rules and consider checking if curl works with Git as part of my testing. -->
+<!--  -->
+最常見是 **Git 的連線方式或自身代理設定，跟你以為的不同**。TUN 通常不需要在 Git Bash 裡另外設代理，但可以按這個順序排查：
+
+1. **先看 remote 是 HTTPS 還是 SSH**
+   ```bash
+   git remote -v
+   ```
+   `https://...` 和 `git@...` 走的傳輸方式不同。Git 的 `http.proxy` 設定只管 HTTP(S)，不會替 SSH 設代理；不過正常生效的 TUN 仍應能接管一般網路流量。⟦?⟧
+
+2. **查 Git 是否有舊的代理設定覆蓋路由**
+   ```bash
+   git config --show-origin --get-regexp 'http.*proxy'
+   ```
+   如果看到指向舊端口、已停用的本機代理，或是倉庫層級的設定，Git 可能會照那個設定連線。可先記下輸出，再移除確認不需要的設定：
+   ```bash
+   git config --global --unset http.proxy
+   git config --global --unset https.proxy
+   ```
+   若要查目前環境變數，可在 Git Bash 執行 `env | grep -i proxy`。命令列程式也可能讀取環境變數或 Git 自己的設定，而不是系統代理。[1,2]
+
+3. **看 Clash Verge 的「Connections／連線」記錄**
+   在 Git Bash 重試一次操作，觀察 GitHub 或實際目標網域有沒有出現：
+   - **完全沒記錄**：偏向 TUN／路由接管沒生效；確認 TUN 已啟用、Service Mode／所需權限與虛擬網卡正常，也檢查其他 VPN、防火牆或網路過濾軟體。
+   - **記錄顯示 DIRECT**：通常是規則把目標網域送直連，或命中規則的不是你預期的網域。
+   - **記錄顯示走代理但仍失敗**：檢查代理組選到的節點、DNS，以及連線記錄中的錯誤。
+
+4. **分辨是 Git Bash 還是 Git 本身**
+   在同一個 Git Bash 執行：
+   ```bash
+   curl -I https://github.com
+   git ls-remote https://github.com/git/git.git
+   ```
+   若 `curl` 成功但 Git 失敗，優先查 Git 設定、認證或 remote 協定；若兩者都失敗，優先查 TUN 捕獲、路由規則和 DNS。若你想用 SSH remote，還要另外確認 SSH 的代理設定或先用 HTTPS 做對照測試。
+
+如果想讓我幫你縮小範圍，可以貼 `git remote -v`、`git config --show-origin --get-regexp 'http.*proxy'` 的輸出，以及 Clash 連線記錄顯示的規則結果；記得先遮掉帳號、私人網域或其他敏感資訊。
+
+查看全文
+[1] Proxy On/Off Commands for the Terminal: PowerShell, CMD, Bash, fish — https://dl-clashforwindows.com/en/utilities/terminal-proxy/
+[2] Clash TUN for Developers: Route Git, npm, and Docker CLI Traffic | Clash Chinese Hub — https://clasht.com/en/blog/articles/developer-terminal-clash-tun-proxy-2026.html
+
+--------------------
+
+第 2 则用户提示（共 20 则） - 2026/12/27 21:49:22:
+clash verge 連接內搜 codeberg 沒有，在 git bash 裏的執行如下
+
+$ curl -I https://codeberg.org
+curl: (35) Recv failure: Connection was reset
+
+GPT-6 Luna:
+<!-- **Troubleshooting connection issues**
+
+I need to respond to this troubleshooting issue regarding no connection in the panel, which suggests a TUN problem, but it looks like a curl reset indicates a DNS issue. I should consider commands related to the TUN platform. I’ll also search for current product information and perhaps check the official documentation for troubleshooting steps specific to TUN. There might be a clash with the version, so I need to be thorough! -->
+<!--  -->
+<!-- **Evaluating network routes**
+
+I'll check the route using `route print -4` to see if there are any TUN routes, but that's not definitive. On Windows, there might be an issue where the TUN UI toggle is on without a virtual interface or routes. There could also be a potential route conflict with other VPNs or virtual NICs. 
+
+If I see a `Recv failure connection reset` using `curl -v`, it might indicate network firewall issues or something with the explicit proxy test. I should ensure I don't assume specific port numbers. If the explicit proxy works, that means TUN failed. If it fails as well, the issue could be on the node or remote end. It’s smart to mention the interface port configuration in the UI. Let's summarize this in concise terms and cite relevant documentation! -->
+這兩個現象放在一起看，**先別急著查 Git 設定**：`curl` 已經直接失敗，而且 Clash 的連線頁沒有 Codeberg 記錄，優先要確認 `curl` 是否用了環境變數代理，以及 TUN 是否真的接管了這個請求。
+
+先在 Git Bash 執行：
+
+```bash
+env | grep -i proxy
+curl -v --noproxy '*' -I https://codeberg.org
+```
+
+看 `curl -v` 輸出裡有沒有 `Uses proxy env variable`，以及它最後 `Trying ...` 的位址：
+
+- 如果顯示使用了代理環境變數，先記下代理位址，再用 `--noproxy '*'` 這次測試排除 curl 自己設定的代理；這**不會關掉 TUN**。
+- 開著 Clash 的連線頁重試。如果請求仍完全沒出現，代表優先要查 TUN 接管，而不是 Git 專用代理設定。
+- 如果請求出現並顯示 `DIRECT`，再查規則；若走了代理但失敗，再查節點或出站連線。
+
+在 Windows 也確認 TUN 不只是介面上顯示已開啟：按 `Win+R` 輸入 `ncpa.cpl`，看是否有狀態正常的 Mihomo／Meta／TUN 虛擬網卡；確認 Clash 的 Service Mode 正常，並暫時退出其他 VPN 或會改路由的軟體。Clash Verge 的 Windows 排查文件也建議檢查出口網卡、多網卡或網段衝突；TUN 開關顯示開啟本身不能證明流量已被接管。[1]
+
+若要做對照，可在 Clash 設定裡找**實際的 HTTP／Mixed 代理端口**，再測：
+
+```bash
+curl -v -x http://127.0.0.1:<實際端口> -I https://codeberg.org
+```
+
+若這樣能通、但不指定代理時 TUN 沒有連線記錄，問題基本落在 TUN／路由接管；若指定代理也失敗，則看連線頁是否有請求，以及錯誤是規則、節點還是連線失敗。Windows 上確實有個別版本或環境出現「TUN 開關開著，但虛擬網卡／路由未正常建立」的回報，因此值得先做這項核對。[2]
+
+查看全文
+[1] Windows - Clash Verge Rev Docs — https://www.clashverge.dev/faq/windows.html
+[2] [BUG] Windows TUN mode shows enabled but virtual adapter not created (Mihomo adapter missing), v2.5.7/v2.5.8 — https://github.com/clash-verge-rev/clash-verge-rev/issues/8241
+
+--------------------
+
+第 3 则用户提示（共 20 则） - 2026/12/27 21:59:33:
+用 curl -v -x http://127.0.0.1:<實際端口> -I https://codeberg.org 能夠看到 clash verge 出現連接且不是不能訪問了。執行 env | grep -i proxy 沒有輸出，執行 curl -v --noproxy '*' -I https://codeberg.org 則是不能訪問、clash verge 也沒有出現連接。按 Win+R 輸入 ncpa.cpl，我主觀感覺像是沒有正常的，因為有兩個 win tun 但都是紅色叉號。不過我有不僅僅瀏覽器的很多應用都能用到代理，是因為他們恰好都支持使用系統代理（這個我也開着）？我怎麼判斷 TUN 模式有沒有真的生效？
+
+GPT-6 Luna:
+<!-- **Explaining system proxy**
+
+It seems like I need to explain that the system proxy is likely involved. The current user doesn't need web diagnosis for their issue, but I’ll look for help pages on DDG regarding the product. I should call the appropriate domain to get the right information. Maybe querying the official help pages for troubleshooting the TUN would be a good step to take. Let’s see what I can find to assist the user further! -->
+<!--  -->
+<!-- **Assessing network configurations**
+
+I need to clarify the current setup. It seems the user may use traditional methods. I can explain that many apps utilize a system proxy. The red X in the WinTun setup could mean a disconnected adapter, especially for the TUN virtual interface. It's important to verify the correct adapter and routing while being cautious of potential stale virtual adapters. I should suggest disabling the system proxy and keeping the TUN toggle enabled before testing with `curl` to check the external IP.**Verifying connection issues**
+
+I might need to search for the current situation without citing any endpoints directly. I'm looking at how to test the external IP and analyze the Clash connection logs. The user’s request might be failing due to network issues with Codeberg. If the TUN is working but the rule is set to DIRECT, it could struggle without a valid connection. I should also check if the TUN is showing the correct connections. Running a test with `curl --noproxy '*' https://api.ipify.org` could help compare the IP results and validate the settings.**Testing proxy connections**
+
+To check if exits are functioning through the proxy, I can temporarily set the mode to Global or create a test domain proxy rule. Then I'll verify if the external IP is different from when connecting directly. If the rule is set to direct, the TUN can still capture and send direct connections. I need to ensure the system proxy is off and run a curl request to see the connection in Clash. After that, I'll switch back to the original mode once I've observed the results. This will help confirm that everything is functioning properly. -->
+<!-- **Considering network issues**
+
+I’m thinking about what the captured request should display. If there's no record and the adapter shows a red X, we might be in service mode, suggesting that TUN isn't established or there's a route issue. Also, I should consider that some apps might be using a system proxy. It’s interesting that many apps could indicate proxy support, especially if it’s recognized by the browser system. It's essential to clarify these distinctions! -->
+<!--  -->
+是的，**很可能有不少應用走的是 Windows 系統代理**，而不是 TUN。瀏覽器和一些桌面程式會讀取 Windows 的代理設定；Git Bash 的 `curl` 沒有代理環境變數，而且你用 `--noproxy '*'` 後仍連不上，表示它沒有透過 curl 自己的代理設定。你用 `-x http://127.0.0.1:<端口>` 測試成功，則證明本機代理端口和 Clash 出站至少能正常工作。
+
+**兩個 WinTUN 顯示紅叉，不能單憑這點判定 TUN 壞了。**它們可能是不同軟體留下或建立的虛擬介面；要確認哪個是 Clash 正在使用的，最好在開關 TUN 前後比對介面狀態。TUN 是否真的生效，最有用的判準是：**關掉系統代理後，讓一個不設代理的請求出現在 Clash 連線記錄中。**虛擬網卡出現或 TUN 開關亮著，都不足以單獨證明流量已被接管。⟦?⟧
+
+可以做一個乾淨的測試：
+
+1. 在 Clash 裡先關閉 **System Proxy**，並確認 Windows「設定 → 網路和網際網路 → 代理」的手動代理也已關閉；TUN 保持開啟。
+2. 在 PowerShell 執行，列出相關網卡：
+   ```powershell
+   Get-NetAdapter | Where-Object {$_.InterfaceDescription -match 'Wintun|Mihomo'} |
+     Format-Table Name, InterfaceDescription, Status, ifIndex
+   ```
+   再把 TUN 關掉、開啟各看一次。若某個介面只在開啟 TUN 時出現或狀態改變，那個才比較可能是這次使用的介面。
+3. 回到 Git Bash 執行：
+   ```bash
+   curl -v --noproxy '*' -I https://codeberg.org
+   ```
+   同時看 Clash 的 Connections：
+   - **看到 Codeberg 記錄，且規則／出站顯示 DIRECT**：TUN 已經接到請求，只是規則選了直連；直連失敗不代表 TUN 沒生效。
+   - **看到記錄且走代理**：TUN 有接管，問題應另查規則或目標連線。
+   - **仍沒有任何記錄**：TUN 路由／服務／網卡尚未正常接管，優先查看 Clash 的 TUN 或核心日誌、Service Mode 狀態，以及設定中的 **Auto Route**。Clash Verge Rev 的 Windows 文件也把出口介面選錯、路由或虛擬網卡衝突列為 TUN 異常的排查方向。[1]
+
+若介面狀態和路由看起來正常，但連線記錄仍完全沒有測試請求，請貼上上面 PowerShell 的輸出（可遮掉不想公開的介面名稱）和 Clash TUN 日誌裡啟用時的錯誤行；這比單看「兩個 WinTUN 有紅叉」更能判斷問題在哪裡。
+
+查看全文
+[1] Windows - Clash Verge Rev Docs — https://www.clashverge.dev/faq/windows.html
+
+--------------------
+
+第 4 则用户提示（共 20 则） - 2026/12/27 22:15:02:
+只開 tun 不開系統代理，瀏覽器也不能正常訪問之前能訪問的一些網站了。開 tun 關 tun ，執行
+
+Get-NetAdapter | Where-Object {$_.InterfaceDescription -match 'Wintun|Mihomo'} |
+  Format-Table Name, InterfaceDescription, Status, ifIndex
+
+顯示是一樣的。
+
+GPT-6 Luna:
+<!-- **Troubleshooting TUN issues**
+
+I need to respond to a troubleshooting request. It seems like TUN isn't engaged or the routes are problematic. Since the browser can't access some sites, it might be due to the system proxy being off, or perhaps TUN is broken. I'll suggest checking the status of the Wintun adapter. I'll also ask to inspect the Clash logs and the route. To help, I need to provide specific steps for searching open-web for Clash Verge TUN on Windows. -->
+<!-- **Validating TUN configuration**
+
+I'm laying out a sequence to validate the TUN configuration. First, I need to check whether the service mode is installed and running, and consider toggling it after restarting the core or app. I should verify the TUN interface, making sure it's named correctly, like Meta or Mihomo Up. 
+
+Next, I’ll run some commands to compare outcomes with TUN off and on, and check for any errors in the logs that indicate issues. If there’s still no TUN initialization or routes, I'll need to dive deeper.**Exploring gVisor as a testing option**
+
+I'm considering using gVisor as a safer, non-destructive option for testing. I've come across some resources that highlight bugs and potential fixes. However, I don't want to recommend anything stack-specific unless I know the version and current state. If the configuration allows for a selectable stack, I should test gVisor after a restart. But if gVisor is the current stack, then there's no need to change anything. It's all about being cautious! -->
+<!--  -->
+這個結果讓 **TUN 沒有正常接管流量，或只建立了部分路由** 的可能性更高。關掉系統代理後，瀏覽器也不能正常開一些網站，不能當作 TUN 已生效的證據；而你先前的 `curl --noproxy '*'` 既失敗、Clash 連線頁又沒有記錄，也和「TUN 路由未建立」的情況相符。確有 Clash Verge Rev 的 Windows 回報出現介面未建立、TUN 路由缺失，但要看你的版本和日誌才能判斷是否同類問題。[1,2]
+
+`Get-NetAdapter` 開關前後一樣，**單獨看不夠下結論**：虛擬網卡可能一直列在清單裡，名稱也未必含 `Wintun` 或 `Mihomo`。而你看到的兩個紅叉可能是其他軟體留下的介面。請先列出所有網卡，在 TUN 關閉、開啟時各跑一次比較：
+
+```powershell
+Get-NetAdapter | Format-Table Name, InterfaceDescription, Status, ifIndex
+```
+
+再各跑一次：
+
+```powershell
+ipconfig /all
+route print -4
+```
+
+重點看開啟 TUN 後是否有**新出現或狀態改變的虛擬介面**，以及路由表是否新增指向該介面（看介面索引／ifIndex）的路由。實際名稱和路由形式會隨版本與設定而異，別只用「有沒有叫 Wintun 的介面」判斷。
+
+接著查看 Clash 的核心日誌：正常啟動時應有 TUN 介面開始監聽、路由接管等訊息；若有 `Start Tun interface timeout`、`device is not ready`，或沒有任何 TUN 初始化訊息，這些都比 GUI 開關顯示「已開」更有診斷價值。類似回報中也出現過 GUI 顯示已開，但實際沒有介面或路由的情形。[1,2]
+
+目前先用**系統代理開啟、TUN 關閉**維持可用連線。要測 TUN 時，確認 TUN／Service Mode 沒報錯後，關閉系統代理，再跑 `curl -v --noproxy '*' -I https://codeberg.org` 並看 Clash 連線頁：若有記錄，即使顯示 `DIRECT`，也表示請求至少進了核心；若沒有記錄，則仍應先查 TUN 介面、路由和核心日誌。你若貼出 Clash Verge 版本、Windows 版本，以及上述輸出中相關介面和新增路由的部分（遮掉不想分享的 IP），就能再縮小範圍。
+
+查看全文
+[1] [BUG] Windows TUN mode shows enabled but virtual adapter not created (Mihomo adapter missing), v2.5.7/v2.5.8 — https://github.com/clash-verge-rev/clash-verge-rev/issues/8241
+[2] [BUG] 开启tun模式，虚拟网卡没有出现 — https://github.com/clash-verge-rev/clash-verge-rev/issues/1589
+
+--------------------
+
+第 5 则用户提示（共 20 则） - 2026/12/27 22:31:02:
+TUN 不論開關執行 Get-NetAdapter | Format-Table Name, InterfaceDescription, Status, ifIndex 結果一致
+ipconfig /all
+route print -4
+這倆也是，開關 TUN 模式結果沒區別。
+
+GPT-6 Luna:
+<!-- **Troubleshooting TUN configuration**
+
+I need to figure out why TUN mode isn’t toggling properly. It seems like it might be due to the Core not being restarted. So, I’ll search for official and current information about troubleshooting issues with Clash Verge. It’s important to get the most accurate and recent product details. I’m going to open up the web to gather the necessary insights to solve this problem effectively. Let's see what I can find! -->
+<!--  -->
+<!--  -->
+這就更明確了：**開關 TUN 前後，Windows 網卡和 IPv4 路由都完全沒變，加上 `curl --noproxy '*'` 沒出現在 Clash 連線頁，表示目前看不到 TUN 真正接管流量的證據。**這不像只是 Codeberg 的規則選錯；較可能是 TUN 設定沒有套用到正在運行的核心，或核心／服務模式沒能啟動 TUN。
+
+先維持「系統代理開、TUN 關」以免影響上網，然後查以下兩處：
+
+1. **確認實際運行模式。**在 Clash Verge 的診斷資訊中看 `Running Mode` 是 `Service` 還是 `Sidecar`。只安裝了服務不代表目前核心真的以服務模式運行；有些情況會退回 Sidecar，而未提升權限的 Sidecar 可能無法正常啟用 TUN。官方 Windows 文件建議遇到這種情況確認服務模式，或在了解風險的前提下，以系統管理員身分啟動程式測試。[1]
+
+2. **查診斷資訊和核心日誌。**在「設定 → Verge 高級設定 → Export Diagnostic Info」匯出診斷資訊，另外看核心／sidecar 日誌裡有沒有 TUN 初始化訊息或錯誤。近期確實有 Windows 回報：介面開關顯示啟用，但實際核心設定仍是 `tun.enable: false`、網卡和路由都沒建立；這和你描述的現象相似，但不能只憑相似就認定是同一個 bug。[2]
+
+3. **確認版本後再決定更新或修復服務。**請提供 Clash Verge 版本、診斷資訊中的 `Running Mode`，以及核心日誌裡 TUN 相關錯誤行；貼出前遮掉訂閱連結、代理密碼、token 和個人資料。若是服務模式啟動或版本／核心狀態不同步，這些資訊能區分是哪一類問題。Windows 上確有服務模式未實際啟動而讓 TUN 失效的案例。[3]
+
+因此，先前「開關前後完全一樣」是關鍵線索：**目前應先修復 TUN 啟動／套用問題，而不是繼續改 Git 的代理設定。**
+
+查看全文
+[1] Windows - Clash Verge Rev Docs — https://www.clashverge.dev/faq/windows.html
+[2] [BUG] Windows TUN mode shows enabled but virtual adapter not created (Mihomo adapter missing), v2.5.7/v2.5.8 — https://github.com/clash-verge-rev/clash-verge-rev/issues/8241
+[3] [BUG] 2.4.6版本，Windows就算安装了服务且服务正在运行，也可能会在sidecar模式启动，TUN模式会失效 — https://github.com/clash-verge-rev/clash-verge-rev/issues/6353
+
+--------------------
+
+第 6 则用户提示（共 20 则） - 2026/12/27 22:36:22:
+從哪看 Clash Verge 的診斷資訊
+
+GPT-6 Luna:
+<!--  -->
+<!-- **Clarifying diagnostic info instructions**
+
+I need to ensure I provide direct and concise instructions about where to find diagnostic info. I previously mentioned "Export Diagnostic Info" under Verge Advanced Settings, but I’m realizing that it might not be the same as the logs folder. I should clarify that I may have mixed up the two. So, I think the real path might be "Settings > Verge Advanced Settings > Export Diagnostic Info." I need to search for exact locations to confirm this. -->
+<!-- **Clarifying settings documentation**
+
+I need to be clear about the settings documentation, especially regarding Export Diagnostic Info. This is a button located under `Settings → Verge Advanced Settings`, which creates and downloads a file, not just found in the sidebar Logs. For runtime config, I should refer to the same settings under advanced > Runtime Config. To access actual logs, it’s settings advanced > Open Logs Dir and then check the specific log files based on the mode. I can correct earlier misstatements for better clarity and use citations where needed. -->
+我前面說「查看診斷資訊」不夠精確：它通常不是一個直接顯示內容的頁面，而是**匯出成檔案**。
+
+在 Clash Verge Rev 裡到 **設定 → Verge 高級設定 → Export Diagnostic Info（匯出診斷資訊）**，點下去後會產生診斷檔。這和左側的「日誌」頁不同。[1]
+
+如果想看 TUN 啟動錯誤，則在同一區點 **Open Logs Dir（打開日誌目錄）**，查看故障發生時間附近的日誌；服務模式看 `service` 資料夾，Sidecar 模式看 `sidecar` 資料夾。分享診斷檔或日誌前，先檢查並遮掉訂閱連結、密碼、token 等敏感內容。[2]
+
+查看全文
+[1] FAQ-Clash Verge — https://www.cvergerev.com/en/faq/
+[2] Clash Verge Rev settings: System, Clash, Verge sections — https://mihomo.my/en/verge-guide/settings-page/
+
+--------------------
+
+第 7 则用户提示（共 20 则） - 2026/12/27 22:43:14:
+Running Mode: Service
+
+GPT-6 Luna:
+<!--  -->
+<!-- **Addressing Service Status**
+
+I need to respond about the service status. First, I’ll confirm that everything is good and mention the sidecar has been ruled out. I should check logs and the version for any error details. Even if there haven’t been network changes, I found a bug related to the service mode—it’s showing enabled, but there seems to be no adapter or routes. I'll ask them to go into Settings and export diagnostic info while ensuring they redact any private data. It’s also wise to inspect specific log lines for errors and suggest refreshing the core settings if needed.**Comparing Log Paths**
+
+I need to check their version and compare it. I don’t want to prematurely suggest an update since the current version might be stable. I’ll offer specific paths to the logs, possibly starting from the Windows log folder and Service logs. The default logs might include app logs, but the TUN core logs could be under advanced settings. I think I should clarify the difference between the GUI app log location and the core kernel log. We can suggest using "Open Logs Dir" if that option is available, and point out specific search strings for the logs. -->
+好，`Running Mode: Service` 表示目前不是 Sidecar 模式；但它**不代表 TUN 已成功启动**。你这边开关 TUN 后网卡和路由都不变，下一步最有用的是查核心日志，而不是再查 Git。
+
+请到 **设置 → Verge 高级设置 → Export Diagnostic Info**，记录其中的 **Verge Version** 和 **Core Version**。然后在 Clash 日志里搜这些字样：
+
+- `Tun adapter listening`：表示核心报告 TUN 介面已启动。
+- `Start TUN listening error` 或 `Start Tun interface timeout`：表示启动失败；把后面的错误内容一并记下。
+- 如果诊断信息包含运行时配置，查看 `tun.enable` 是否为 `true`。
+
+这一步值得查，因为有 Windows 回报出现过 **Service 模式运行、GUI 显示 TUN 已开，但核心实际没有启用 TUN／没有建立介面和路由** 的情况；仅凭 `Running Mode: Service` 无法排除。[1]
+
+把 Verge/Core 版本和上述日志行贴出来即可；分享前遮掉订阅链接、节点密码和 token。
+
+查看全文
+[1] [BUG] Windows TUN mode shows enabled but virtual adapter not created (Mihomo adapter missing), v2.5.7/v2.5.8 — https://github.com/clash-verge-rev/clash-verge-rev/issues/8241
+
+--------------------
+
+第 8 则用户提示（共 20 则） - 2026/12/27 22:56:24:
+Verge Version: 2.6.0
+
+沒有 Core Version 但設置頁面看到 Clash 內核 v1.19.35 Mihomo
+
+日誌裏搜 Tun adapter listening 空（開關 TUN 都是）
+有一個 Start TUN listening error: configure tun interface: set ipv4 dns: The RPC server is unavailable.
+有三個 Start Tun interface timeout: set ipv4 dns: The RPC server is unavailable. [retrying 3/3]
+
+
+GPT-6 Luna:
+<!-- **Troubleshooting DNS error**
+
+I need to interpret the "Windows RPC unavailable" error while setting the IPv4 DNS on a TUN adapter. This seems to be a failure related to the TUN setup, not Git. I want to provide an actionable and safe fix for the user, so I need to conduct a specific search for this exact error. It’s crucial to ensure the solution is product-specific and up-to-date. Let’s get started! -->
+<!-- **Investigating network settings**
+
+I need to check if other programs are affecting the network or services, but no registry changes or `sc config` commands are necessary. The user can safely manage settings through the services UI. It's essential that the DNS Client service is running and not disabled. Is DNS setting reliant on Dnscache? I’ll need to corroborate similar client messages and note that the Mihomo error shows when the DNS Client is disabled. I should also check the Windows version since the user hasn't specified it. -->
+<!--  -->
+這條錯誤已經指出 TUN 卡在哪裡：**Mihomo 在設定 TUN 網卡的 IPv4 DNS 時，Windows 回報 RPC server unavailable**。因此 TUN 介面和路由沒有建立，這也解釋了為什麼開關前後網卡、路由都一樣。相同錯誤在其他 Windows 代理核心的回報中，曾與 **DNS Client（`Dnscache`）服務被停用**有關；但也可能是 Windows 的 RPC／網路設定服務異常。[1,2]
+
+先用 PowerShell 查服務狀態，不要改登錄檔：
+
+```powershell
+Get-CimInstance Win32_Service -Filter "Name='Dnscache' OR Name='RpcSs' OR Name='RpcEptMapper' OR Name='DcomLaunch'" |
+  Select-Object Name, State, StartMode
+```
+
+重點看：
+
+- `Dnscache`：應為 `Running`，`StartMode` 不應是 `Disabled`。
+- `RpcSs`、`RpcEptMapper`、`DcomLaunch`：應為 `Running`。
+
+如果 `Dnscache` 是 `Stopped` 或 `Disabled`，用 `services.msc` 找到 **DNS Client**，確認它沒有被停用並啟動它；**若已在執行，就不要改它**。RPC 相關服務若未執行，也先不要手動改登錄設定，記下狀態即可。
+
+修正後重新啟動 Windows，再開 Clash 的 TUN 測一次。若這些服務原本都正常，請貼上上述命令的輸出，以及日誌中那條錯誤的前後幾行；目前最需要釐清的是 Windows 的 DNS/RPC 服務狀態，而不是 Git 或代理規則。
+
+查看全文
+[1] TUN cannot be enabled — https://github.com/KaringX/karing/issues/713
+[2] [Bug]: FATAL[0000] start service: initialize inbound/tun[tun-in]: configure tun interface: set ipv4 dns: The RPC server is unavailable. · Issue #5362 · 2dust/v2rayN — https://github.com/2dust/v2rayN/issues/5362
+
+--------------------
+
+第 9 则用户提示（共 20 则） - 2026/12/27 22:59:31:
+Name         State   StartMode
+----         -----   ---------
+DcomLaunch   Running Auto
+Dnscache     Stopped Disabled
+RpcEptMapper Running Auto
+RpcSs        Running Auto
+
+在 services.msc 裏能看到 DNS Client 但【啓動/停止/暫停/恢復】都是灰色。
+
+GPT-6 Luna:
+<!--  -->
+<!-- **Providing DNS Client Service Guidance**
+
+I need to address how to enable the DNS Client service, which is likely disabled due to some tweaks. Microsoft advises setting the registry value `Start=2` and rebooting. However, I need to caution against making changes if it's a company-managed device—always consult IT in that case. The command to use is straightforward, and I can suggest it:
+
+```reg add "HKLM\SYSTEM\CurrentControlSet\Services\Dnscache" /v Start /t REG_DWORD /d 2 /f```
+
+After that, restart Windows and check the service status.**Explaining DNS Client Service Handling**
+
+I should clarify that gray buttons can be normal for protected services. Using admin command or registry changes may help, but caution is key since the service might be intentionally disabled by company policy or tweaks. It's important not to make registry changes lightly because the DNS Client service affects both resolution and security. Restoring it to a default setting is generally appropriate.
+
+After rebooting, enabling the Clash TUN should be tested with logs showing no errors. If the DNS Client is running but issues persist, further support may be necessary.**Outlining Command Steps for DNS Client**
+
+I should clearly explain how to open the Terminal as an administrator. The steps are: first, press Win+X and select "Terminal (Admin)" or "cmd admin." Then, I need to run the command that sets the registry Start value to automatic. It’s crucial to be precise in this step. 
+
+I should also recommend backing up the current registry value first, especially since it's currently disabled with a value of 4. However, if the machine is managed, it might be best not to proceed with these changes. -->
+<!--  -->
+`Dnscache` 顯示 `Stopped / Disabled` 正好能解釋 TUN 的 DNS 設定錯誤。DNS Client 的服務控制按鈕可能是灰色的；可以用系統管理員命令把它的啟動類型恢復為自動。微軟問答中也列出這種復原方式。[1,2]
+
+如果這是公司管理的電腦，先問 IT；否則：
+
+1. 右鍵開始按鈕，開啟 **終端機（系統管理員）**。
+2. 執行：
+   ```cmd
+   reg add "HKLM\SYSTEM\CurrentControlSet\Services\Dnscache" /v Start /t REG_DWORD /d 2 /f
+   ```
+3. 重新啟動 Windows。
+4. 重開後檢查：
+   ```powershell
+   Get-CimInstance Win32_Service -Filter "Name='Dnscache'" |
+     Select-Object Name, State, StartMode
+   ```
+   預期是 `Running` 和 `Auto`。再開 Clash 的 TUN，確認日誌不再報 `set ipv4 dns: The RPC server is unavailable`，並再次測試 `curl` 和連線記錄。
+
+若命令回報「拒絕存取」，或重開後又變回 `Disabled`，先不要改服務權限；可能有系統管理政策或調校工具把它停用了。
+
+查看全文
+[1] Ancillary Function Driver for Winsock missing? — https://learn.microsoft.com/en-us/answers/questions/dbae0d8d-64cf-486e-a8b9-7a713907f998/ancillary-function-driver-for-winsock-missing?forum=windows-all&referrer=answers
+[2] How to enable windows 11 caching services - Microsoft Q&A — https://learn.microsoft.com/en-us/answers/questions/1441612/how-to-enable-windows-11-caching-services
+
+--------------------
+
+第 10 则用户提示（共 20 则） - 2026/12/27 23:00:38:
+我有其它工作未完成、不能重啓 win
+
+GPT-6 Luna:
+<!-- **Evaluating service restoration options**
+
+I need to respond empathically but not go overboard. It's essential to advise on restoring a service without a restart. Using `reg add` to change the service startup won’t start it if it’s disabled. After modifying the registry, running `sc start dnscache` may help. I’m curious if the service can start immediately without rebooting. It seems likely after enabling through the registry. Ultimately, I’ll need to verify all the details with a web search for accuracy. -->
+<!-- **Clarifying reboot needs**
+
+I’m considering whether they need to reboot because it seems likely that it hasn't been done yet. I should ask if a command has already been executed. If it hasn't been executed, I’ll suggest waiting; if it has, it's okay and will take effect after a reboot. For the current work, no restart is necessary. Also, I realize that the system proxy can operate independently from Dnscache. I've made a correction about the Windows controls; the grey state can be normal for the DNS Client and doesn't necessarily indicate a problem. -->
+<!--  -->
+沒關係，**現在不要為了 TUN 強行重啟**。先保持 **TUN 關閉、系統代理開啟**，照常完成手上的工作。
+
+如果你還沒執行前面那條 `reg add`，先等到方便重啟時再處理；如果已執行，通常也可以等下次維護時段重啟後再確認 `Dnscache` 是否變成 `Running / Auto`。此刻不建議為了測試再嘗試啟動或重設服務，避免干擾目前的網路工作。另補充更正：DNS Client 的服務控制按鈕呈灰色在 Windows 上可能是正常設計，不能單靠這點判斷服務故障。[1,2]
+
+等能重啟時，再恢復 `Dnscache`、重開機，之後看 Clash 日誌是否不再出現 `set ipv4 dns: The RPC server is unavailable`；若錯誤仍在，再繼續排查。
+
+查看全文
+[1] DNS Services not Installed — https://learn.microsoft.com/en-us/answers/questions/4015535/dns-services-not-installed
+[2] Solved - DNS Client Service will not start | Windows 10 Forums — https://www.tenforums.com/threads/dns-client-service-will-not-start.100667/
+
+--------------------
+
+第 11 则用户提示（共 20 则） - 2026/12/27 23:51:54:
+那有辦法讓 git 用上系統代理嗎
+
+GPT-6 Luna:
+<!-- **Explaining Git proxy issues**
+
+I need to explain that Git doesn’t always read the Windows system proxy automatically. The user is looking for practical advice, so configuring the same local proxy endpoint or setting an environment variable would be helpful. It was mentioned that there could be a clash with Verge and Windows, prompting me to think about current information. I should look into the official Git documentation about proxy configuration, specifically regarding `http.proxy` and system proxies. -->
+<!-- **Explaining Git Proxy Configuration**
+
+I need to clarify that Git doesn't automatically use the Windows system proxy, so the user must configure a local port manually. They can set it up with a command like "git config --global http.proxy http://127.0.0.1:PORT." It might help to test with “git ls-remote" against a known repository. Additionally, I can advise reverting the proxy by unsetting it globally and offering user-specific configurations for greater safety. I'll present options for both global and specific proxy settings, highlighting that the syntax for host-specific configurations is acceptable.**Clarifying Git Proxy Behavior**
+
+I want to clarify that Git's `http.proxy` setting covers both HTTP and HTTPS, so there’s no need for a separate `https.proxy`. Users might accidentally set `https.proxy`, so I'll emphasize this point. I'll suggest ensuring that the port in use matches the one that worked with `curl -x`. However, for SSH URLs, `http.proxy` won't apply, so users should run "git remote -v" to check. If the result shows `git@codeberg.org:...`, they can convert to an HTTPS remote or configure SSH separately. I could also mention that Git doesn't automatically use Windows system proxies.**Configuring Proxy in Git Bash**
+
+In Windows Git Bash, I want to remind users to set the proxy correctly without spaces. For global configuration, the command would be: `git config --global http.proxy http://127.0.0.1:PORT`. If they need to set it specifically for Codeberg, they can use: `git config --global http.https://codeberg.org.proxy http://127.0.0.1:PORT`. I'm curious if users are asking about the syntax for URL scoped keys, and yes, that format is acceptable! -->
+<!-- **Clarifying localhost port settings**
+
+I need to point out that the user can manually set the matching localhost port. However, I should warn them that this only applies to HTTPS remotes. If they're working with a remote SSH setup, this won't have any effect. It's also important to mention that I should cite the official source for this information. Let's formulate a clear explanation for the user to understand these distinctions! -->
+可以。Git 通常不會自動讀取 Windows 的系統代理設定；它會使用 Git 自己的 `http.proxy` 設定或代理環境變數。你的 `env | grep -i proxy` 沒輸出，所以最直接是把你已用 `curl -x` 測通的本機代理位址設給 Git。[1]
+
+在 Git Bash 執行，將 `PORT` 換成你剛才測通的實際端口：
+
+```bash
+git config --global http.proxy http://127.0.0.1:PORT
+```
+
+接著在倉庫裡測試：
+
+```bash
+git remote -v
+git ls-remote "$(git remote get-url origin)"
+```
+
+這適用於 `https://...` remote。若 `git remote -v` 顯示的是 `git@...` 這類 SSH remote，`http.proxy` 不會代理它；可以把該倉庫的 remote 改成 Codeberg 提供的 HTTPS 位址。
+
+這個設定會套用到你帳戶下所有 Git 的 HTTP(S) remote。要取消時執行：
+
+```bash
+git config --global --unset http.proxy
+```
+
+查看全文
+[1] Documentation/config/http.adoc — https://github.com/git/git/blob/master/Documentation/config/http.adoc
+
+--------------------
+
+第 12 则用户提示（共 20 则） - 2026/12/28 00:18:22:
+如果只是想一次執行有效呢
+
+GPT-6 Luna:
+<!-- **Exploring Git Command Syntax**
+
+I need to focus on the invocation of the Git command using the `-c` configuration for proxy settings. For example, I can use `git -c http.proxy=http://127.0.0.1:PORT pull` for pulling changes, and similar syntax applies for cloning. I should remember the difference between HTTPS and SSH when issuing these commands. I could see if there's any official documentation to cite that clarifies this for the user. Overall, it seems like a solid plan! -->
+<!--  -->
+可以，在那一次 Git 命令前加 `-c`，不會寫入全域設定。把 `PORT` 換成你用 `curl -x` 測通的端口：
+
+```bash
+git -c http.proxy=http://127.0.0.1:PORT pull
+```
+
+其他例子：
+
+```bash
+git -c http.proxy=http://127.0.0.1:PORT fetch
+git -c http.proxy=http://127.0.0.1:PORT clone https://codeberg.org/使用者/倉庫.git
+```
+
+Git 的 `-c` 只對該次命令提供設定。這適用於 HTTPS remote；若 remote 是 `git@...` 這種 SSH 位址，`http.proxy` 不會生效。[1]
+
+查看全文
+[1] Git - git-config Documentation — https://git-scm.com/docs/git-config.html
+
+--------------------
+
+第 13 则用户提示（共 20 则） - 2026/12/28 00:22:42:
+為 git 添加的子命令 x ，如果是用 ! 開頭添加的外部腳本，其中也有別的 git 命令，那麼這個子命令 x 是 git -c http.proxy=http://127.0.0.1:PORT x ... 這樣調用的話， x 內的普通 git 命令遵循這個臨時配置嗎？
+
+GPT-6 Luna:
+<!-- **Investigating Git configuration propagation**
+
+I’m looking into whether the Git `-c config` command is passed to child processes through the environment. The Git docs mention `GIT_CONFIG_PARAMETERS`, which might suggest it does propagate to those processes. Also, for external command aliases in shell, the `!` runs a shell which then launches a Git command subprocess. I’m wondering if the config propagates in that case too. I think I need to do more research on this! -->
+<!-- **Clarifying Git Config Behavior**
+
+I need to provide an accurate answer. It seems that `git -c` config might propagate to child Git commands while using `GIT_CONFIG_PARAMETERS` (or similar variables). If an external alias script's nested Git processes inherit settings, it matters whether the script cleans the environment. If it uses something like `env -i`, then those variables won't carry through. I need to confirm how Git's current `-c` passes through the environment, as the official documentation doesn’t clearly state this process. It’s a bit complicated, especially when dealing with external aliases and shell commands.**Examining Git Config Propagation**
+
+Current Git relies on `GIT_CONFIG_COUNT` and `GIT_CONFIG_KEY_n/VALUE_n` or `GIT_CONFIG_PARAMETERS` for configuration. The `-c` command might pass entries via the environment. I think it could be useful to test something like `git -c http.proxy=... config --show-origin --get http.proxy` within an alias. Generally, if the Git subprocess isn't cleaned up, that setting should propagate. However, I need to be careful about whether the `http.proxy` remains available in nested processes. I’ll check the latest documentation for clarity. -->
+<!--  -->
+<!--  -->
+<!--  -->
+一般會。`git -c http.proxy=... x` 的 `-c` 設定會傳給 Git 啟動的子程序；`!` 子命令執行的 shell 腳本若再呼叫普通 `git`，該 Git 子程序通常也會讀到這個暫時設定。[1,2,3]
+
+只有在腳本刻意清掉 Git 的設定環境（例如用 `env -i`、清除 `GIT_CONFIG_PARAMETERS`／`GIT_CONFIG_COUNT` 等），或子命令本身另設了代理值時，才可能不沿用。
+
+可以在腳本暫時加這行確認：
+
+```bash
+git config --get http.proxy
+```
+
+若輸出 `http://127.0.0.1:PORT`，裡面的 Git 子命令就讀到了這次傳入的代理設定。
+
+查看全文
+[1] Re: "git -c web.browser=w3m help -w help" still kicks firefox - Jeff King — https://public-inbox.org/git/20100823191600.GA2523@coredump.intra.peff.net/
+[2] Git - git-config Documentation — https://git-scm.com/docs/git-config.html
+[3] Git - git-config Documentation — https://git-scm.com/docs/git-config/2.51.1.html
+
+--------------------
+
+第 14 则用户提示（共 20 则） - 2026/12/28 00:58:39:
+如果有多個 -C 以哪個為準？
+
+GPT-6 Luna:
+<!-- **Explaining Git config precedence**
+
+I'm thinking about how the `-c` option works in Git configurations. When the same key is repeated, the last value takes precedence, which applies to scalar values like `http.proxy`. For example, if a user sets `git -c http.proxy=...` multiple times, the most recent one will be the one that counts.
+
+There's a distinction between `-c`, which deals with lowercase config, and `-C`, which is for directory paths and can chain those paths together. I might need to check the official Git documentation for more details. -->
+<!-- **Clarifying command options**
+
+I want to provide a short but useful answer about the command options. It seems like the user might have a typo since `-C` (uppercase) refers to a location while `-c` (lowercase) pertains to settings. I'll clarify that if they're literally asking about uppercase, then it's about path chaining. Also, for proxy settings using `-c`, the last option specified takes precedence. That should make things clearer for the user! -->
+大小寫有差別：
+
+- **`-C` 大寫**是切換工作目錄，不是代理設定。多個 `-C` 會依序套用；後一個相對路徑是相對於前一個目錄。例如 `git -C repo -C subdir status` 等同於在 `repo/subdir` 執行。[1,2]
+- **`-c` 小寫**才是臨時設定。相同設定重複指定時，通常最後一個值生效，例如：
+  ```bash
+  git -c http.proxy=http://127.0.0.1:PORT1 \
+      -c http.proxy=http://127.0.0.1:PORT2 x
+  ```
+  這次命令會用 `PORT2`。[3]
+
+查看全文
+[1] Documentation/git.adoc — https://github.com/git/git/blob/master/Documentation/git.adoc
+[2] t/t0056-git-C.sh - git - Git at Google — https://code.googlesource.com/git/+/HEAD/t/t0056-git-C.sh
+[3] Git - git-config Documentation — https://git-scm.com/docs/git-config.html
+
+--------------------
+
+第 15 则用户提示（共 20 则） - 2026/12/28 00:59:27:
+那 -C 多個都寫絕對路徑呢
+
+GPT-6 Luna:
+<!-- **Clarifying Git options**
+
+I need to clarify that when using multiple `-C` options, each one changes the current working directory (cwd) to absolute, meaning the last one takes precedence. The Git documentation mentions that multiple `-C` options are interpreted relative to the preceding one, but absolute paths will ignore this precedence. An example would be `-C /a -C /b`, which leads to `/b` being the last one used. I don't think a search is necessary, as we could reference results from a previous search if needed. But to comply with requirements, I should still call for a web search with a concise query. -->
+<!-- **Clarifying Git Paths**
+
+I want to explain how absolute paths work in Git, especially regarding the current working directory (cwd). For instance, when using `git -C C:/work/a -C D:/work/b status`, it runs in D:/work/b. I also need to mention the Unix-style syntax on Git for Windows, like `/c/...` or `C:/...`. It’s essential to keep things simple and clear. I should also correct a previous mistake about relative paths; my earlier explanation wasn't complete. -->
+若多個 `-C` 都是絕對路徑，**最後一個絕對路徑生效**；它會直接取代前面的工作目錄。例如：
+
+```bash
+git -C /c/work/repo1 -C /d/work/repo2 status
+```
+
+會在 `/d/work/repo2` 執行。Git 文件提到只有後續的**非絕對路徑**才會相對於前一個 `-C` 目錄解析。[1,2]
+
+查看全文
+[1] Documentation/git.adoc — https://github.com/git/git/blob/master/Documentation/git.adoc
+[2] Git - git Documentation — https://git-scm.com/docs/git/2.55.0.html
+
+--------------------
+
+第 16 则用户提示（共 20 则） - 2026/12/28 01:07:53:
+除了 http.proxy 還有哪些代理配置
+
+GPT-6 Luna:
+<!-- **Searching Git config options**
+
+I need to find information about Git configuration options, particularly for proxies. A quick web search can help clarify this since I want to refer to the Git documentation. I'm particularly curious about how `http.proxy` config applies to HTTP/S URLs. Also, `remote.<name>.proxy` seems relevant, but I'm not sure if it’s standard. 
+
+The user specifically asked about other proxy configurations, so I’ll need to list relevant keys including `http.proxy` and whether `remote.<name>.proxy` is valid. Let’s dig deeper. -->
+<!--  -->
+<!--  -->
+<!-- **Clarifying remote URL origins**
+
+I need to ensure I address the origin name for remote URLs correctly. I see that `remote.origin.proxy` is supported in Git core, which is good to know because it means I can override the HTTP proxy per remote. However, it only applies to HTTP/HTTPS, not SSH, which might be an important distinction. The user likely doesn't need `git://`, so I’ll clarify that while keeping their options in mind. I'll use citations where necessary, but no broader related searches are needed here. -->
+代理設定按 remote 類型和作用範圍區分；對你目前的 **HTTPS Codeberg** remote，除了全域的 `http.proxy`，較常用的是：
+
+- **只對一個 remote 生效：**例如 remote 名稱是 `origin`：
+  ```bash
+  git config --local remote.origin.proxy http://127.0.0.1:PORT
+  ```
+  若要只在一次命令中生效：
+  ```bash
+  git -c remote.origin.proxy=http://127.0.0.1:PORT x ...
+  ```
+
+- **只對某個網址／網域生效：**
+  ```bash
+  git -c 'http.https://codeberg.org.proxy=http://127.0.0.1:PORT' x ...
+  ```
+  `http.<URL>.*` 可按網址範圍套用 HTTP 設定；remote 專用的 `remote.<name>.proxy` 也可覆蓋一般 `http.proxy`。[1,2]
+
+- **用環境變數：**Git 的 HTTP(S) 傳輸也會讀取 `http_proxy`、`https_proxy`、`all_proxy` 等變數；`no_proxy` 可列出不走代理的網域。[3]
+
+若 remote 是 `git@codeberg.org:...` 這種 **SSH** 位址，以上 HTTP 代理設定不適用；要從 SSH 的 `core.sshCommand`／`GIT_SSH_COMMAND` 設定 SSH 代理方式。`core.gitProxy` 則是較少用、只針對 `git://` 協定的設定。[2,4]
+
+查看全文
+[1] Documentation/config/http.adoc — https://github.com/git/git/blob/master/Documentation/config/http.adoc
+[2] Git - git-config Documentation — https://git-scm.com/docs/git-config.html
+[3] docs/netconfig.md — https://github.com/git-ecosystem/git-credential-manager/blob/main/docs/netconfig.md
+[4] Git - Environment Variables — https://git-scm.com/book/en/v2/Git-Internals-Environment-Variables
+
+--------------------
+
+第 17 则用户提示（共 20 则） - 2026/12/28 01:10:40:
+還有哪些網絡相關的配置
+
+GPT-6 Luna:
+<!-- **Researching Git configuration**
+
+I need to interpret Git's network-related configuration broadly and perhaps list categories with relevant variables clearly and concisely. It’s essential to be cautious and comprehensive in how I approach this. I should also perform a web search to find the official Git config documentation for network-related settings to ensure I’m providing accurate information. This will help create a well-structured overview for anyone needing clarity on Git's configuration. -->
+<!-- **Organizing network-related configs for Git**
+
+I need to create a broad list of what "network-related config" could be useful for Git. I'll explain the categories without getting too obscure. Key configs like `http.proxyAuthMethod`, `http.sslVerify`, and `core.sshCommand` should be included, as well as things that relate to URLs, push behavior, and timeouts. I’ll characterize the different settings without overwhelming detail, and possibly provide diagnostic commands. I'll ensure to clarify that not all configs are relevant, and organize them into clear categories.**Searching Git config documentation**
+
+I'm searching for exact documentation on network-related Git configurations like `http.version`, `http.maxRequests`, and `core.sshCommand`. I've noted that I can cite the Git docs for core configurations and including source1 for HTTP details. However, I also need a reliable source for SSH configurations and protocol settings. Seems like I might need to perform a secondary search to find all the necessary information and ensure it aligns with what I'm trying to compile effectively. -->
+<!-- **Explaining network configurations**
+
+I need to provide an answer to the question about network-related configurations. I'll aim to explain common options without overwhelming the user. This includes remote-specific proxies, URL-specific proxies, authentication methods, TLS CA/verify, HTTP version, transfer limits, SSH options, protocol version, and timeouts. 
+
+I should clarify that for the current Codeberg setup, only proxy or SSH might be necessary, and I want to caution against using `http.sslVerify=false` due to security risks. I can suggest inspecting the current config as well.**Clarifying network configurations**
+
+I should clarify that I won't assert system proxy detection. There are specific settings to consider: `http.lowSpeedLimit` and `http.lowSpeedTime` for aborting long transfers, `http.version` to force HTTP/1.1 if needed, and `http.maxRequests` for concurrency control. 
+
+The `http.postBuffer` is often misused, and there are important settings for authenticated proxies as well. I should provide a curated list of settings instead of usage examples, focusing on adjustments for specific errors. Also, I need to ensure that HTTP version values are in lowercase. -->
+<!--  -->
+<!-- **Searching for SSH Command Info**
+
+I notice that the search isn’t showing the core.sshCommand due to the specific query. However, I can still respond based on what I know from the configuration documents. I need to ensure that I accurately reference these sources, and I might not need to cite every paragraph, but I should make sure to include citations for key claims. I think I should target the search specifically for `core.sshCommand`. -->
+<!--  -->
+<!--  -->
+Git 的網絡相關設定可按用途分幾類；就你目前用 **HTTPS 存取 Codeberg** 而言，真正可能需要調整的主要是代理、TLS 和 HTTP 版本。
+
+- **代理與代理認證：**`http.proxy`、`remote.<name>.proxy`、`http.proxyAuthMethod`。前兩者設定代理及作用範圍；若代理要求驗證，才需要管認證方式。[1]
+- **HTTPS 憑證：**`http.sslVerify` 控制憑證驗證，預設應保持開啟；若是公司或自訂 CA，應設定 `http.sslCAInfo`，不要用關閉驗證來繞過憑證錯誤。[1]
+- **HTTP 傳輸：**`http.version` 可選 `HTTP/1.1` 或 `HTTP/2`；若特定網絡或代理與 HTTP/2 不合，可單次測試：
+  ```bash
+  git -c http.version=HTTP/1.1 -c http.proxy=http://127.0.0.1:PORT fetch
+  ```
+  `http.lowSpeedLimit` 和 `http.lowSpeedTime` 可控制低速傳輸多久後中止。`http.postBuffer` 常被誤當成通用推送修復設定；通常不建議為一般 push 失敗而調大。[1,2]
+- **SSH／其他協定：**`core.sshCommand` 影響 SSH remote；`core.gitProxy` 是給較少用的 `git://` 協定。它們不會影響 `https://` remote。`url.<base>.insteadOf` 則能把 remote URL 改寫成另一種協定，但它本身不是代理設定。[3,4]
+
+以你目前的情況，先用 `http.proxy` 讓 HTTPS Git 經過本機代理就足夠；若遇到 HTTP/2 特有的連線問題，再單次加 `-c http.version=HTTP/1.1` 測試即可。
+
+查看全文
+[1] Documentation/config/http.adoc — https://github.com/git/git/blob/master/Documentation/config/http.adoc
+[2] git-config(1) — https://cdn.kernel.org/pub/software/scm/git/docs/git-config.html
+[3] Git - git-fetch Documentation — https://git-scm.com/docs/git-fetch
+[4] Git - git-config Documentation — https://git-scm.com/docs/git-config.html
+
+--------------------
+
+第 18 则用户提示（共 20 则） - 2026/12/28 01:13:41:
+還有哪些其它配置
+
+GPT-6 Luna:
+<!-- **Clarifying Git network configurations**
+
+I think the user may want a more comprehensive list of Git network configurations, beyond just the most common options. Maybe I should look up official documentation to provide a complete picture. If they're looking for additional settings, I can include configurations like `http.followRedirects`, `http.userAgent`, and various proxy settings. I want to ensure I cover a wide range, such as transport protocol settings and remote fetch/push flags, so they get more than just proxy configurations. -->
+<!-- **Clarifying HTTP/curl Parameters**
+
+The user seems to be looking for a more comprehensive list of HTTP/curl parameters. I want to provide a useful summary without overwhelming them. I should include parameters like `http.proxyAuthMethod` for proxy authentication and several SSL options like `http.sslCAInfo`, `http.sslVerify`, and more—just be cautious with verification. I also need to mention things like `http.userAgent` and settings for cookie-based servers. It’s essential to ensure clarity while keeping the list concise and relevant!**Outlining Additional HTTP/curl Settings**
+
+I want to clarify some more advanced HTTP/curl settings that the user may find useful. I should mention things like `http.postBuffer`, which is an old workaround, and the keep-alive options (`http.keepAliveIdle`, `http.keepAliveInterval`, and `http.keepAliveCount`). Also, settings for TLS public key pinning and DNS overrides are worth noting. 
+
+I need to explain the differences between actual network configurations and network behavior, since the user seems interested in every possible configuration. It’s important to emphasize that none of these settings will resolve TUN failures, as they adjust client behavior instead. -->
+<!-- **Exploring URL Routing and Configurations**
+
+I think the user might be looking for more on network-related configurations. I should mention categories, even if I’m not covering everything. Seems like I can include the `http.proxy` family for URLs without being repetitive. While examples like `git -c http.version=HTTP/1.1` could be useful, it’s probably not necessary to delve into that detail. I'll focus on key configurations set with `git -c` to keep things clear and avoid extra follow-ups. Let’s get this organized! -->
+除了代理本身，Git 還有不少**控制 HTTP 傳輸行為**的設定；它們不是代理，也通常不必預先調整。
+
+- **連線行為：**`http.followRedirects` 控制是否跟隨重新導向；`http.maxRequests` 控制並行 HTTP 請求數；`http.lowSpeedLimit` 和 `http.lowSpeedTime` 控制低速連線多久後中止。若懷疑 HTTP/2 和某個代理不合，可以一次測試 `-c http.version=HTTP/1.1`。[1,2]
+- **憑證與 TLS：**`http.sslCAInfo` 指定自訂 CA 憑證；Windows 上也有 `http.sslBackend` 等 TLS 後端設定。`http.sslVerify` 是憑證驗證，通常應保持啟用，不建議拿來繞過連線錯誤。[2,3]
+- **HTTP 標頭和 Cookie：**`http.userAgent` 改變 Git 傳送的 User-Agent；`http.cookieFile`／`http.saveCookies` 控制讀取或保存 Cookie。`http.extraHeader` 可加 HTTP 標頭，但不宜用來硬塞密碼或 token，可能造成憑證暴露。[1,2]
+- **其他傳輸方式：**`core.sshCommand` 是 SSH remote 的設定，`url.<base>.insteadOf` 可改寫 remote URL、切換傳輸協定；它們不是 HTTPS 代理設定。
+
+像 `http.postBuffer` 也常被列在網路疑難排解裡，但不應當成通用的 push 修復方式。就你目前的 HTTPS Codeberg 情況，除代理外，若要測一項，先試單次強制 HTTP/1.1 就好；其他設定最好等錯誤訊息明確指向相應問題再動。[2]
+
+查看全文
+[1] Documentation/config/http.adoc — https://github.com/git/git/blob/master/Documentation/config/http.adoc
+[2] Git - git-config Documentation — https://git-scm.com/docs/git-config.html
+[3] http.c — https://github.com/git/git/blob/master/http.c
+
+--------------------
+
+第 19 则用户提示（共 20 则） - 2027/1/1 21:49:40:
+我執行 reg add "HKLM\SYSTEM\CurrentControlSet\Services\Dnscache" /v Start /t REG_DWORD /d 2 /f
+並重啓了。重啓後
+
+❯ Get-CimInstance Win32_Service -Filter "Name='Dnscache'" |
+∙   Select-Object Name, State, StartMode
+
+Name     State   StartMode
+----     -----   ---------
+Dnscache Running Auto
+
+Clash Verge 日誌裏不會再搜到 set ipv4 dns 相關字樣，但重啓 Tun 會有一條
+warning [TUN] default interface changed by monitor, => WLAN
+
+這個有何影響？
+
+GPT-6 Luna:
+<!--  -->
+<!-- **Analyzing network warnings**
+
+I’m noticing that there’s a warning alongside a separate error in the logs. The warning might not be harmless, as it explicitly indicates changes in the default interface to WLAN, which could affect routing if it's not the correct network. They seem to be on Wi-Fi, as it states `=> WLAN`. I should check the logs for any messages about the TUN adapter. After fixing the DNS, it could initialize properly now.**Outlining next steps**
+
+I should clarify that the warning isn't an error, but it doesn't confirm that TUN is fully enabled. After turning it on, I'll check for any subsequent errors and examine adapter/routes. Trying `curl --noproxy '*'` could show connections; since the DNS cache issue was fixed, I hope it works now. It’s crucial that `WLAN` matches the active physical connection. If Ethernet is being used, I should check the status and avoid relying on localized names. I'll also gather additional log information if any TUN startup errors occur.**Clarifying warning and errors**
+
+I need to cite source 3 to support that the warning and errors are separate, though it might not provide full clarity on their meanings. The log shows that the "default interface changed by monitor => WLAN" is selected as the system's default through auto-detection. This doesn’t equate to an error or indicate TUN failure. It's essential to note that Mihomo is choosing the physical default route, and TUN shouldn't necessarily need route changes when toggled. -->
+<!-- **Evaluating test conditions**
+
+I think we could run a specific test. First, we need the system proxy off and TUN on. I’m considering using a curl command to check the response from https://codeberg.org. If a record appears indicating a direct connection or proxy, it means TUN is handling the request. However, if there's no record, the issue might still be present. I’ll be careful not to overdo the explanation when I craft the answer. -->
+`[TUN] default interface changed by monitor, => WLAN` **單獨看通常不是錯誤**：Mihomo 的網路監測器偵測到目前的預設實體網路介面是 `WLAN`，並更新了選擇。若你現在確實是用 Wi‑Fi 上網，這是符合預期的。它說的是實體出口介面，不是 TUN 虛擬網卡，也不能單靠這一行確認 TUN 已成功啟動。
+
+DNS Client 已恢復執行，而且 `set ipv4 dns` 錯誤消失，是好進展。現在在 Clash 連線頁開著的情況下，關閉系統代理、保持 TUN 開啟，再跑：
+
+```bash
+curl -v --noproxy '*' -I https://codeberg.org
+```
+
+若 Clash 出現該請求，就表示它至少已接到流量；`DIRECT` 仍算接到，只是規則選了直連。若沒有任何連線記錄，或這行 warning 後面又出現 `Start TUN listening error`，TUN 問題仍未完全排除。Mihomo 的日誌範例也顯示，這條介面變更 warning 可以和後續另一條 TUN 啟動錯誤分開出現，因此要看後續日誌和實際流量，不能只看 warning。[1]
+
+查看全文
+[1] configure tun interface: add route 0: file exists · Issue #2507 ... — https://github.com/MetaCubeX/mihomo/issues/2507
+
+--------------------
+
+第 20 则用户提示（共 20 则） - 2027/1/1 21:54:47:
+現在這個時間點這樣測試可能不行，因為我 clash verge 把系統代理和 Tun 都關了也還是能訪問 codeberg 了。我試試谷歌。。。
+
+很好，網址換成 google.com 的話，不開系統代理不開 Tun 就是 curl: (28) Failed to connect to google.com port 443 after 21280 ms: Could not connect to server ，只開 Tun 就是 ... * Request completely sent off ... * Connection #0 to host google.com left intact 。
+
+這足以説明 Tun 生效嗎？
+
+GPT-6 Luna:
+<!--  -->
+<!-- **Testing cURL behavior**
+
+Alright, it seems I’m looking into how `curl` interacts with proxy settings and network connections. The `--noproxy '*'` option does bypass explicit proxies, but doesn't stop TUN from capturing all packets. It's essential to clarify the difference between connection messages and actual HTTP responses, since "Connection #0 left intact" doesn't really indicate a response status. It’s worth testing with `curl -I -v` to ensure I get the full HTTP status output, like 200 or 301, for validation.**Interpreting network tests**
+
+It seems I need to focus on interpreting results from a network test. If A/B testing indicates that TUN is functioning, especially without proxy settings, that's a good sign. If the connection entry is routed through a proxy, this shows how TUN creates a transparent route. I may want to consider conducting a current web search for more context, especially since the user is looking for an interpretation of the network test in relation to their product. -->
+<!-- **Considering web search necessity**
+
+I’m weighing whether to use a web search for real-world products, as the guidelines specify that I should. It seems I need to check for verification methods from documentation. I remember we’ve addressed similar issues recently, but the instructions still emphasize the importance of always using web search for factual queries. I’ll keep the query concise to get the most relevant results. -->
+<!-- **Clarifying proxy connections**
+
+I'm distinguishing between two scenarios: first, traffic captured by TUN, which shows effective capture without an environmental proxy. Second, the actual traffic sent via a proxy should indicate an egress proxy rather than a direct connection. The `curl` HTTP response alone doesn't clarify the connection type. Testing shows that direct connections fail while TUN succeeds, suggesting a higher likelihood of using a proxy. I should check the connection tab for routing and ensure `curl` runs with `--noproxy '*'`.**Testing proxy connections**
+
+I could use a site IP check to confirm whether the traffic goes through the exit proxy or direct, but the current direct connection to Google is failing. The Clash connection shows outbound traffic. I should consider if testing via Google is allowed, given resource restrictions. Also, I want to form a statement in Traditional Chinese emphasizing that the evidence is strong, especially since TUN off times out while TUN on succeeds with the system proxy disabled. The warning seems to be a non-issue. -->
+<!--  -->
+是，這是 **TUN 已開始生效的強烈證據**：系統代理關閉、TUN 關閉時 Google 連線逾時；只開 TUN 後請求能完成。TUN 的作用是把流量導入核心，至於核心再選代理還是直連，則由目前的模式和規則決定。[1,2]
+
+要確認它確實透過代理出去，而不只是被 TUN 接到，重測時可用：
+
+```bash
+curl -v --noproxy '*' -I https://google.com
+```
+
+同時看 Clash 的 Connections：
+
+- 出現 `google.com`，出站是代理節點／代理組：請求已經經過 TUN 並走代理。
+- 出現 `google.com`，出站是 `DIRECT`：TUN 有接到請求，但規則選擇直連。
+- `curl` 顯示有 `< HTTP/...` 回應，也確認 HTTP 請求成功；若只有 `Connection #0 ... left intact`，最好再以完整輸出或 Clash 連線記錄確認。
+
+就目前這組「TUN 關閉失敗、只開 TUN 成功」的對照，已足以判斷 TUN 很可能修好了；`default interface changed by monitor, => WLAN` 若你正用 Wi‑Fi，通常只是介面偵測訊息。
+
+查看全文
+[1] Tun - mihomo docs — https://wiki.metacubex.one/en/config/inbound/tun/
+[2] General configuration - mihomo docs — https://wiki.metacubex.one/en/config/general/
